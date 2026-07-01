@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agno Experiment: Single-Agent vs Multi-Agent</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --surface2: #334155;
+            --border: #475569;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --accent2: #a78bfa;
+            --green: #4ade80;
+            --red: #f87171;
+            --orange: #fb923c;
+            --yellow: #facc15;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+        .header {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            border-bottom: 1px solid var(--border);
+            padding: 1.5rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, var(--accent), var(--accent2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .header .meta { color: var(--muted); font-size: 0.85rem; }
+        .controls {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+        .btn {
+            padding: 0.5rem 1.2rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .btn:hover { background: var(--surface2); border-color: var(--accent); }
+        .btn.primary { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+        .btn.primary:hover { opacity: 0.9; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.3rem 0.8rem;
+            border-radius: 99px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .status-badge.running { background: rgba(251, 146, 60, 0.2); color: var(--orange); }
+        .status-badge.done { background: rgba(74, 222, 128, 0.2); color: var(--green); }
+        .status-badge.none { background: rgba(148, 163, 184, 0.2); color: var(--muted); }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 2rem; }
+
+        /* Cards */
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-bottom: 2rem; }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+        .card h3 {
+            font-size: 0.85rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 1rem;
+        }
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            padding: 0.4rem 0;
+            border-bottom: 1px solid rgba(71, 85, 105, 0.3);
+        }
+        .metric-row:last-child { border-bottom: none; }
+        .metric-label { color: var(--muted); font-size: 0.85rem; }
+        .metric-value { font-size: 1.1rem; font-weight: 700; }
+        .metric-value.single { color: var(--accent); }
+        .metric-value.multi { color: var(--accent2); }
+        .metric-value.good { color: var(--green); }
+        .metric-value.bad { color: var(--red); }
+        .metric-value.neutral { color: var(--yellow); }
+
+        /* Hypothesis cards */
+        .hyp-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1rem;
+        }
+        .hyp-card .hyp-title {
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+        .hyp-card .hyp-desc { color: var(--muted); font-size: 0.85rem; margin-bottom: 0.8rem; }
+        .verdict {
+            display: inline-block;
+            padding: 0.25rem 0.7rem;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .verdict.supported { background: rgba(74, 222, 128, 0.2); color: var(--green); }
+        .verdict.not_supported { background: rgba(248, 113, 113, 0.2); color: var(--red); }
+        .verdict.partial { background: rgba(251, 146, 60, 0.2); color: var(--orange); }
+
+        /* Charts */
+        .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem; }
+        .chart-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+        .chart-card h3 {
+            font-size: 0.85rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 1rem;
+        }
+
+        /* Trials table */
+        .table-wrap {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 2rem;
+        }
+        .table-wrap h3 {
+            padding: 1rem 1.5rem;
+            font-size: 0.85rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border-bottom: 1px solid var(--border);
+        }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: var(--surface2); padding: 0.7rem 1rem; text-align: left; font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+        td { padding: 0.7rem 1rem; border-top: 1px solid rgba(71, 85, 105, 0.3); font-size: 0.85rem; }
+        tr:hover td { background: rgba(56, 189, 248, 0.05); }
+
+        /* Trial detail modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 2rem;
+            max-width: 800px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .modal h2 { margin-bottom: 1rem; }
+        .modal pre {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1rem;
+            font-size: 0.82rem;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .modal .close-btn {
+            float: right;
+            background: none;
+            border: none;
+            color: var(--muted);
+            font-size: 1.5rem;
+            cursor: pointer;
+        }
+
+        .section-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            padding-top: 1rem;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 4rem;
+            color: var(--muted);
+        }
+        .loading .spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-bottom: 1rem;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @media (max-width: 768px) {
+            .chart-grid { grid-template-columns: 1fr; }
+            .grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1>Agno Experiment Dashboard</h1>
+        <div class="meta">Single-Agent vs Multi-Agent Team &mdash; Text Summarization & Analysis</div>
+    </div>
+    <div class="controls">
+        <span id="statusBadge" class="status-badge none">No Results</span>
+        <button id="runBtn" class="btn primary" onclick="runExperiment()">Run Experiment</button>
+        <button class="btn" onclick="refreshData()">Refresh</button>
+    </div>
+</div>
+
+<div class="container" id="mainContent">
+    <div class="loading" id="loadingState">
+        <div class="spinner"></div>
+        <div>Loading results...</div>
+    </div>
+</div>
+
+<!-- Trial detail modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+    <div class="modal" id="modalContent"></div>
+</div>
+
+<script>
+let experimentData = null;
+let latencyChart = null;
+let qualityChart = null;
+
+async function refreshData() {
+    const content = document.getElementById('mainContent');
+    const loading = document.getElementById('loadingState');
+
+    // Check status
+    try {
+        const statusRes = await fetch('/api/status');
+        const status = await statusRes.json();
+        const badge = document.getElementById('statusBadge');
+        const runBtn = document.getElementById('runBtn');
+
+        if (status.running) {
+            badge.className = 'status-badge running';
+            badge.textContent = '⏳ Running...';
+            runBtn.disabled = true;
+            setTimeout(refreshData, 5000);
+        } else if (status.has_results) {
+            badge.className = 'status-badge done';
+            badge.textContent = '✓ Complete';
+            runBtn.disabled = false;
+        } else {
+            badge.className = 'status-badge none';
+            badge.textContent = 'No Results';
+            runBtn.disabled = false;
+        }
+    } catch (e) { /* ignore */ }
+
+    // Load results
+    try {
+        const res = await fetch('/api/results');
+        if (res.status === 404) {
+            content.innerHTML = `
+                <div class="loading">
+                    <div style="font-size: 3rem; margin-bottom: 1rem;">🧪</div>
+                    <div style="font-size: 1.1rem; margin-bottom: 0.5rem;">No experiment results yet</div>
+                    <div style="color: var(--muted);">Click <strong>"Run Experiment"</strong> to start the comparison.</div>
+                </div>`;
+            return;
+        }
+        const json = await res.json();
+        experimentData = json.data;
+        renderDashboard(experimentData);
+    } catch (e) {
+        content.innerHTML = `<div class="loading"><div style="color: var(--red);">Error loading results: ${e.message}</div></div>`;
+    }
+}
+
+async function runExperiment() {
+    const btn = document.getElementById('runBtn');
+    btn.disabled = true;
+    try {
+        const res = await fetch('/api/run', { method: 'POST' });
+        const json = await res.json();
+        if (json.status === 'already_running') {
+            alert('Experiment is already running!');
+        }
+        setTimeout(refreshData, 2000);
+    } catch (e) {
+        alert('Error starting experiment: ' + e.message);
+        btn.disabled = false;
+    }
+}
+
+function renderDashboard(data) {
+    const content = document.getElementById('mainContent');
+    const agg = data.aggregate;
+    const hyp = data.hypothesis_results;
+
+    let html = '';
+
+    // ── Config banner ──
+    html += `<div class="card" style="margin-bottom: 2rem; display: flex; gap: 2rem; flex-wrap: wrap;">
+        <div><span class="metric-label">Experiment ID</span><br><strong>${data.experiment_id}</strong></div>
+        <div><span class="metric-label">Timestamp</span><br><strong>${new Date(data.timestamp).toLocaleString()}</strong></div>
+        <div><span class="metric-label">Model</span><br><strong>${data.config.model}</strong></div>
+        <div><span class="metric-label">Topics</span><br><strong>${data.config.topics} (${data.config.simple_topics} simple, ${data.config.complex_topics} complex)</strong></div>
+        <div><span class="metric-label">Seeds</span><br><strong>${data.config.seeds}</strong></div>
+    </div>`;
+
+    // ── Aggregate metrics ──
+    html += `<div class="section-title">Aggregate Comparison</div>`;
+    html += `<div class="grid">`;
+    html += metricCard('Latency (seconds)', [
+        { label: 'Single Agent', value: agg.single_agent.latency.mean + 's', cls: 'single' },
+        { label: 'Multi Agent', value: agg.multi_agent.latency.mean + 's', cls: 'multi' },
+        { label: 'Diff', value: diffStr(agg.multi_agent.latency.mean - agg.single_agent.latency.mean, 's', true), cls: diffCls(agg.multi_agent.latency.mean - agg.single_agent.latency.mean, true) },
+    ]);
+    html += metricCard('Quality Score (0-100)', [
+        { label: 'Single Agent', value: agg.single_agent.quality.mean, cls: 'single' },
+        { label: 'Multi Agent', value: agg.multi_agent.quality.mean, cls: 'multi' },
+        { label: 'Diff', value: diffStr(agg.multi_agent.quality.mean - agg.single_agent.quality.mean, ''), cls: diffCls(agg.multi_agent.quality.mean - agg.single_agent.quality.mean) },
+    ]);
+    html += metricCard('Analysis Depth Markers', [
+        { label: 'Single Agent', value: agg.single_agent.analysis_depth.mean, cls: 'single' },
+        { label: 'Multi Agent', value: agg.multi_agent.analysis_depth.mean, cls: 'multi' },
+        { label: 'Diff', value: diffStr(agg.multi_agent.analysis_depth.mean - agg.single_agent.analysis_depth.mean, ''), cls: diffCls(agg.multi_agent.analysis_depth.mean - agg.single_agent.analysis_depth.mean) },
+    ]);
+    html += metricCard('Word Count', [
+        { label: 'Single Agent', value: agg.single_agent.word_count.mean, cls: 'single' },
+        { label: 'Multi Agent', value: agg.multi_agent.word_count.mean, cls: 'multi' },
+    ]);
+    html += `</div>`;
+
+    // ── Charts ──
+    html += `<div class="section-title">Visual Comparison</div>`;
+    html += `<div class="chart-grid">
+        <div class="chart-card"><h3>Latency by Complexity</h3><canvas id="latencyChart"></canvas></div>
+        <div class="chart-card"><h3>Quality by Complexity</h3><canvas id="qualityChart"></canvas></div>
+    </div>`;
+
+    // ── Hypothesis results ──
+    html += `<div class="section-title">Hypothesis Testing Results</div>`;
+    for (const [key, h] of Object.entries(hyp)) {
+        html += `<div class="hyp-card">
+            <div class="hyp-title">${key.replace(/_/g, ' ')}</div>
+            <div class="hyp-desc">${h.description}</div>
+            <span class="verdict ${h.verdict}">${h.verdict.replace(/_/g, ' ')}</span>
+            ${renderHypMetrics(key, h)}
+        </div>`;
+    }
+
+    // ── Trials table ──
+    html += `<div class="section-title">Individual Trials</div>`;
+    html += `<div class="table-wrap"><h3>All Trial Results</h3><table>
+        <thead><tr>
+            <th>Seed</th><th>Complexity</th><th>Approach</th>
+            <th>Latency</th><th>Quality</th><th>Words</th><th>Depth</th><th>Details</th>
+        </tr></thead><tbody>`;
+    for (const t of data.trials) {
+        const approachCls = t.approach === 'single_agent' ? 'single' : 'multi';
+        html += `<tr>
+            <td>${t.seed}</td>
+            <td><span style="color: ${t.complexity === 'complex' ? 'var(--orange)' : 'var(--green)'}">${t.complexity}</span></td>
+            <td><span class="metric-value ${approachCls}" style="font-size:0.85rem">${t.approach.replace('_', ' ')}</span></td>
+            <td>${t.latency_sec}s</td>
+            <td>${t.quality.composite_quality}</td>
+            <td>${t.quality.word_count}</td>
+            <td>${t.quality.analysis_depth_markers}</td>
+            <td><button class="btn" onclick="showTrial('${t.topic_id}', '${t.approach}', ${t.seed})">View</button></td>
+        </tr>`;
+    }
+    html += `</tbody></table></div>`;
+
+    content.innerHTML = html;
+    renderCharts(data);
+}
+
+function metricCard(title, rows) {
+    let html = `<div class="card"><h3>${title}</h3>`;
+    for (const r of rows) {
+        html += `<div class="metric-row">
+            <span class="metric-label">${r.label}</span>
+            <span class="metric-value ${r.cls || ''}">${r.value}</span>
+        </div>`;
+    }
+    html += `</div>`;
+    return html;
+}
+
+function diffStr(val, unit, inverted = false) {
+    const sign = val > 0 ? '+' : '';
+    return sign + val.toFixed(3) + unit;
+}
+
+function diffCls(val, inverted = false) {
+    if (inverted) return val > 0.5 ? 'bad' : val < -0.5 ? 'good' : 'neutral';
+    return val > 0.5 ? 'good' : val < -0.5 ? 'bad' : 'neutral';
+}
+
+function renderHypMetrics(key, h) {
+    let extra = '<div style="margin-top: 0.5rem; font-size: 0.82rem; color: var(--muted);">';
+    if (key === 'H1_emergent_insights') {
+        extra += `Emergent rate: ${(h.emergent_rate * 100).toFixed(1)}% (${h.trials_with_emergent}/${h.total_trials} trials)`;
+    } else if (key === 'H3_context_dependent') {
+        extra += `Simple quality diff: ${h.simple_quality_diff_mean} | Complex quality diff: ${h.complex_quality_diff_mean}`;
+    } else if (key === 'H4_framework_suitability') {
+        extra += `Success rate: ${(h.success_rate * 100).toFixed(1)}% (${h.total_runs} runs, ${h.crash_count} crashes)`;
+    }
+    extra += '</div>';
+    return extra;
+}
+
+function renderCharts(data) {
+    const bc = data.by_complexity;
+    const complexities = Object.keys(bc);
+
+    // Latency chart
+    const latCtx = document.getElementById('latencyChart')?.getContext('2d');
+    if (latCtx) {
+        if (latencyChart) latencyChart.destroy();
+        latencyChart = new Chart(latCtx, {
+            type: 'bar',
+            data: {
+                labels: complexities.map(c => c.charAt(0).toUpperCase() + c.slice(1)),
+                datasets: [
+                    {
+                        label: 'Single Agent',
+                        data: complexities.map(c => bc[c].single_agent.latency.mean),
+                        backgroundColor: 'rgba(56, 189, 248, 0.7)',
+                        borderColor: '#38bdf8',
+                        borderWidth: 1,
+                    },
+                    {
+                        label: 'Multi Agent',
+                        data: complexities.map(c => bc[c].multi_agent.latency.mean),
+                        backgroundColor: 'rgba(167, 139, 250, 0.7)',
+                        borderColor: '#a78bfa',
+                        borderWidth: 1,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { labels: { color: '#94a3b8' } } },
+                scales: {
+                    x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(71,85,105,0.3)' } },
+                    y: { title: { display: true, text: 'Seconds', color: '#94a3b8' }, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(71,85,105,0.3)' } },
+                },
+            },
+        });
+    }
+
+    // Quality chart
+    const qCtx = document.getElementById('qualityChart')?.getContext('2d');
+    if (qCtx) {
+        if (qualityChart) qualityChart.destroy();
+        qualityChart = new Chart(qCtx, {
+            type: 'bar',
+            data: {
+                labels: complexities.map(c => c.charAt(0).toUpperCase() + c.slice(1)),
+                datasets: [
+                    {
+                        label: 'Single Agent',
+                        data: complexities.map(c => bc[c].single_agent.quality.mean),
+                        backgroundColor: 'rgba(56, 189, 248, 0.7)',
+                        borderColor: '#38bdf8',
+                        borderWidth: 1,
+                    },
+                    {
+                        label: 'Multi Agent',
+                        data: complexities.map(c => bc[c].multi_agent.quality.mean),
+                        backgroundColor: 'rgba(167, 139, 250, 0.7)',
+                        borderColor: '#a78bfa',
+                        borderWidth: 1,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { labels: { color: '#94a3b8' } } },
+                scales: {
+                    x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(71,85,105,0.3)' } },
+                    y: { title: { display: true, text: 'Quality Score', color: '#94a3b8' }, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(71,85,105,0.3)' } },
+                },
+            },
+        });
+    }
+}
+
+async function showTrial(topicId, approach, seed) {
+    const overlay = document.getElementById('modalOverlay');
+    const modal = document.getElementById('modalContent');
+
+    if (!experimentData) return;
+    const trials = experimentData.trials.filter(
+        t => t.topic_id === topicId && t.approach === approach && t.seed === seed
+    );
+    if (trials.length === 0) return;
+    const t = trials[0];
+
+    modal.innerHTML = `
+        <button class="close-btn" onclick="document.getElementById('modalOverlay').classList.remove('active')">&times;</button>
+        <h2>${t.approach.replace('_', ' ')} — ${t.complexity}</h2>
+        <div style="margin-bottom: 1rem; color: var(--muted); font-size: 0.85rem;">
+            Seed: ${t.seed} | Latency: ${t.latency_sec}s | Quality: ${t.quality.composite_quality}
+        </div>
+        <h3 style="font-size: 0.9rem; color: var(--muted); margin-bottom: 0.5rem;">QUALITY METRICS</h3>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 1rem;">
+            <div class="card" style="padding:0.8rem;"><div class="metric-label">Words</div><div class="metric-value">${t.quality.word_count}</div></div>
+            <div class="card" style="padding:0.8rem;"><div class="metric-label">Sentences</div><div class="metric-value">${t.quality.sentence_count}</div></div>
+            <div class="card" style="padding:0.8rem;"><div class="metric-label">Depth Markers</div><div class="metric-value">${t.quality.analysis_depth_markers}</div></div>
+            <div class="card" style="padding:0.8rem;"><div class="metric-label">Lexical Diversity</div><div class="metric-value">${t.quality.lexical_diversity}</div></div>
+            <div class="card" style="padding:0.8rem;"><div class="metric-label">Avg Sentence Len</div><div class="metric-value">${t.quality.avg_sentence_length}</div></div>
+            <div class="card" style="padding:0.8rem;"><div class="metric-label">Composite</div><div class="metric-value">${t.quality.composite_quality}</div></div>
+        </div>
+        <h3 style="font-size: 0.9rem; color: var(--muted); margin-bottom: 0.5rem;">FULL OUTPUT</h3>
+        <pre>${escapeHtml(t.output)}</pre>
+    `;
+    overlay.classList.add('active');
+}
+
+function closeModal(e) {
+    if (e.target === e.currentTarget) {
+        e.currentTarget.classList.remove('active');
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Initial load
+refreshData();
+</script>
+
+</body>
+</html>

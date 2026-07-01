@@ -1,0 +1,8 @@
+agno
+openai
+flask
+flask-cors
+rouge-score
+nltk
+numpy
+python-dotenv
